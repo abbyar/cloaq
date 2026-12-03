@@ -94,10 +94,13 @@ export const createMapPicker = ({
       worldCopyJump: true,
     })
 
-    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(map)
+    window.L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 19,
+        attribution: '&copy; Esri',
+      }
+    ).addTo(map)
 
     if (hasPending) {
       placeMarker(pendingCoords.lat, pendingCoords.lon)
@@ -138,6 +141,51 @@ export const createMapPicker = ({
     }
   }
 
+  const fetchSearchResults = async (query, signal) => {
+    try {
+      const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(
+        query
+      )}`
+      const response = await fetch(nominatimUrl, {
+        signal,
+        headers: { Accept: 'application/json' },
+      })
+      if (response.ok) {
+        const data = await response.json()
+        if (Array.isArray(data)) {
+          return data.map((item) => ({
+            lat: parseFloat(item.lat),
+            lon: parseFloat(item.lon),
+            label: item.display_name,
+          }))
+        }
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') throw error
+    }
+
+    // Fallback to Photon (OSM-based geocoder) if Nominatim blocks or rate-limits
+    const photonUrl = `https://photon.komoot.io/api/?limit=5&q=${encodeURIComponent(
+      query
+    )}`
+    const fallbackResponse = await fetch(photonUrl, {
+      signal,
+      headers: { Accept: 'application/json' },
+    })
+    if (!fallbackResponse.ok) {
+      throw new Error(`HTTP ${fallbackResponse.status}`)
+    }
+    const photonData = await fallbackResponse.json()
+    return (photonData.features || []).map((feature) => {
+      const [lon, lat] = feature.geometry?.coordinates || []
+      const props = feature.properties || {}
+      const label = [props.name, props.city, props.state, props.country]
+        .filter(Boolean)
+        .join(', ')
+      return { lat, lon, label: label || `${lat}, ${lon}` }
+    })
+  }
+
   const performSearch = async () => {
     const query = searchInputEl.value.trim()
     if (!query) {
@@ -156,21 +204,10 @@ export const createMapPicker = ({
     searchButtonEl.disabled = true
 
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(
-        query
-      )}`
-      const response = await fetch(url, {
-        signal: searchAbortController.signal,
-        headers: {
-          Accept: 'application/json',
-        },
-      })
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`)
-      }
-
-      const results = await response.json()
+      const results = await fetchSearchResults(
+        query,
+        searchAbortController.signal
+      )
 
       if (!Array.isArray(results) || results.length === 0) {
         showStatus('No locations found.')
@@ -181,8 +218,8 @@ export const createMapPicker = ({
       searchResultsEl.innerHTML = ''
 
       results.forEach((item) => {
-        const lat = roundCoord(parseFloat(item.lat))
-        const lon = roundCoord(parseFloat(item.lon))
+        const lat = roundCoord(item.lat)
+        const lon = roundCoord(item.lon)
         if (!isValidCoord(lat, lon)) return
 
         const li = document.createElement('li')
@@ -190,8 +227,8 @@ export const createMapPicker = ({
         btn.type = 'button'
         btn.className =
           'w-full text-left px-2.5 py-2 hover:bg-gray-100 text-offBlack cursor-pointer truncate block'
-        btn.textContent = item.display_name
-        btn.title = item.display_name
+        btn.textContent = item.label
+        btn.title = item.label
 
         btn.addEventListener('click', () => {
           setCoordinates(lat, lon, { pan: true, zoom: SEARCH_ZOOM })
