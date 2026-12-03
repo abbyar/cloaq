@@ -11,7 +11,17 @@ const infoButton = document.getElementById('infoButton')
 const configurationSelect = document.querySelector(
   'select[name="configuration"]'
 )
+const savedPresetsOptGroup = document.getElementById('savedPresetsOptGroup')
 const locationsOptGroup = document.getElementById('locationsOptGroup')
+const openSavePresetButton = document.getElementById('openSavePresetButton')
+const deletePresetButton = document.getElementById('deletePresetButton')
+const savePresetForm = document.getElementById('savePresetForm')
+const presetNameInput = document.getElementById('presetNameInput')
+const confirmSavePresetButton = document.getElementById(
+  'confirmSavePresetButton'
+)
+const cancelSavePresetButton = document.getElementById('cancelSavePresetButton')
+const savePresetStatus = document.getElementById('savePresetStatus')
 const timeZoneInput = document.querySelector('input[name="timeZone"]')
 const localeInput = document.querySelector('input[name="locale"]')
 const latitudeInput = document.querySelector('input[name="latitude"]')
@@ -28,7 +38,10 @@ const mapSearchStatus = document.getElementById('mapSearchStatus')
 //   'input[name="debuggerApiMode"]'
 // )
 
+const SAVED_PRESET_PREFIX = 'saved:'
+
 let ipData = null
+let savedPresets = []
 
 // Add location options to the select menu
 Object.entries(locationsConfigurations).forEach(([key, location]) => {
@@ -37,6 +50,117 @@ Object.entries(locationsConfigurations).forEach(([key, location]) => {
   option.textContent = location.name
   locationsOptGroup.appendChild(option)
 })
+
+const updateDeleteButtonVisibility = () => {
+  const isSavedSelected =
+    configurationSelect.value.startsWith(SAVED_PRESET_PREFIX)
+  deletePresetButton.classList.toggle('hidden', !isSavedSelected)
+}
+
+const renderSavedPresets = () => {
+  savedPresetsOptGroup.innerHTML = ''
+  savedPresetsOptGroup.hidden = savedPresets.length === 0
+
+  savedPresets.forEach((preset) => {
+    const option = document.createElement('option')
+    option.value = `${SAVED_PRESET_PREFIX}${preset.id}`
+    option.textContent = preset.name
+    savedPresetsOptGroup.appendChild(option)
+  })
+}
+
+const showSavePresetStatus = (message) => {
+  if (!message) {
+    savePresetStatus.textContent = ''
+    savePresetStatus.classList.add('hidden')
+    return
+  }
+  savePresetStatus.textContent = message
+  savePresetStatus.classList.remove('hidden')
+}
+
+const openSavePresetForm = () => {
+  showSavePresetStatus('')
+  const currentValue = configurationSelect.value
+  if (currentValue.startsWith(SAVED_PRESET_PREFIX)) {
+    const existing = savedPresets.find(
+      (p) => `${SAVED_PRESET_PREFIX}${p.id}` === currentValue
+    )
+    presetNameInput.value = existing?.name || ''
+  } else {
+    presetNameInput.value = ''
+  }
+  savePresetForm.classList.remove('hidden')
+  presetNameInput.focus()
+}
+
+const closeSavePresetForm = () => {
+  savePresetForm.classList.add('hidden')
+  presetNameInput.value = ''
+  showSavePresetStatus('')
+}
+
+const handleSavePreset = async () => {
+  const name = presetNameInput.value.trim()
+  if (!name) {
+    showSavePresetStatus('Please enter a preset name.')
+    presetNameInput.focus()
+    return
+  }
+
+  const timezone = timeZoneInput.value.trim() || null
+  const locale = localeInput.value.trim() || null
+  const lat = parseCoord(latitudeInput.value)
+  const lon = parseCoord(longitudeInput.value)
+
+  if (!timezone && !locale && lat === null && lon === null) {
+    showSavePresetStatus('Set a location or coordinate before saving.')
+    return
+  }
+
+  const existingIndex = savedPresets.findIndex(
+    (p) => p.name.toLowerCase() === name.toLowerCase()
+  )
+
+  let presetId
+  if (existingIndex >= 0) {
+    presetId = savedPresets[existingIndex].id
+    savedPresets[existingIndex] = {
+      id: presetId,
+      name,
+      timezone,
+      locale,
+      lat,
+      lon,
+    }
+  } else {
+    presetId = `${Date.now().toString(36)}${Math.random()
+      .toString(36)
+      .slice(2, 6)}`
+    savedPresets.push({ id: presetId, name, timezone, locale, lat, lon })
+  }
+
+  await chrome.storage.local.set({ savedPresets })
+  renderSavedPresets()
+  configurationSelect.value = `${SAVED_PRESET_PREFIX}${presetId}`
+  updateDeleteButtonVisibility()
+  await saveToStorage()
+  closeSavePresetForm()
+}
+
+const handleDeletePreset = async () => {
+  const currentValue = configurationSelect.value
+  if (!currentValue.startsWith(SAVED_PRESET_PREFIX)) return
+
+  const presetId = currentValue.slice(SAVED_PRESET_PREFIX.length)
+  savedPresets = savedPresets.filter((p) => p.id !== presetId)
+  await chrome.storage.local.set({ savedPresets })
+
+  renderSavedPresets()
+  configurationSelect.value = 'custom'
+  updateDeleteButtonVisibility()
+  await saveToStorage()
+}
 
 const fetchIpData = async () => {
   try {
@@ -68,6 +192,14 @@ const handleConfigurationChange = () => {
         ipData.lon
       )
     }
+  } else if (configuration.startsWith(SAVED_PRESET_PREFIX)) {
+    const presetId = configuration.slice(SAVED_PRESET_PREFIX.length)
+    const preset = savedPresets.find((p) => p.id === presetId)
+    if (preset) {
+      setInputs(preset.timezone, preset.locale, preset.lat, preset.lon)
+    } else {
+      console.error('Saved preset not found.')
+    }
   } else {
     const selectedLocation = locationsConfigurations[configuration]
     if (selectedLocation) {
@@ -82,6 +214,7 @@ const handleConfigurationChange = () => {
     }
   }
 
+  updateDeleteButtonVisibility()
   saveToStorage()
 }
 
@@ -129,9 +262,20 @@ const loadFromStorage = async () => {
       'locale',
       'lat',
       'lon',
+      'savedPresets',
       // 'useDebuggerApi',
     ])
-    configurationSelect.value = storage.configuration || 'browserDefault'
+    savedPresets = Array.isArray(storage.savedPresets)
+      ? storage.savedPresets
+      : []
+    renderSavedPresets()
+
+    const savedConfig = storage.configuration || 'browserDefault'
+    const hasOption = Array.from(configurationSelect.options).some(
+      (opt) => opt.value === savedConfig
+    )
+    configurationSelect.value = hasOption ? savedConfig : 'custom'
+    updateDeleteButtonVisibility()
     setInputs(storage.timezone, storage.locale, storage.lat, storage.lon)
     // debuggerApiModeCheckbox.checked = storage.useDebuggerApi || false
   } catch (error) {
@@ -160,12 +304,14 @@ const mapPicker = createMapPicker({
     latitudeInput.value = lat
     longitudeInput.value = lon
     configurationSelect.value = 'custom'
+    updateDeleteButtonVisibility()
     saveToStorage()
   },
 })
 
 const handleInputChange = () => {
   configurationSelect.value = 'custom'
+  updateDeleteButtonVisibility()
   syncMapFromInputs()
   debouncedSaveToStorage()
 }
@@ -184,6 +330,18 @@ reloadButton.addEventListener('click', () => chrome.tabs.reload())
 infoButton.addEventListener('click', () =>
   chrome.tabs.create({ url: 'html/info.html' })
 )
+openSavePresetButton.addEventListener('click', openSavePresetForm)
+cancelSavePresetButton.addEventListener('click', closeSavePresetForm)
+confirmSavePresetButton.addEventListener('click', handleSavePreset)
+deletePresetButton.addEventListener('click', handleDeletePreset)
+presetNameInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    handleSavePreset()
+  } else if (e.key === 'Escape') {
+    closeSavePresetForm()
+  }
+})
 toggleMapButton.addEventListener('click', toggleMap)
 configurationSelect.addEventListener('change', handleConfigurationChange)
 timeZoneInput.addEventListener('input', handleInputChange)

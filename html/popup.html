@@ -23,16 +23,46 @@
   </header>
 
   <main class="flex flex-col gap-5 p-5">
-    <div>
-      <h2 class="section-title">Configuration</h2>
+    <div class="flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <h2 class="section-title mb-0">Configuration</h2>
+        <div class="flex items-center gap-2 text-xs">
+          <button type="button" id="deletePresetButton"
+            class="hidden text-red-600 hover:underline cursor-pointer">
+            Delete
+          </button>
+          <button type="button" id="openSavePresetButton"
+            class="text-lightGrey hover:text-offBlack hover:underline cursor-pointer">
+            + Save Preset
+          </button>
+        </div>
+      </div>
       <select name="configuration"
         class="appearance-none cursor-pointer w-full py-2 px-3 border border-borderDark bg-transparent rounded h-[38px] focus:outline-none focus:border-purple bg-[url('/img/arrow.svg')] bg-no-repeat bg-[right_0.75rem_center] bg-[length:1rem]">
         <option value="browserDefault">Browser Default</option>
         <option value="custom">Custom</option>
         <option value="ipAddress">Match IP Address</option>
+        <optgroup label="Saved Presets" id="savedPresetsOptGroup" hidden>
+        </optgroup>
         <optgroup label="Locations" id="locationsOptGroup">
         </optgroup>
       </select>
+
+      <div id="savePresetForm" class="hidden flex flex-col gap-1.5">
+        <div class="flex gap-2">
+          <input type="text" id="presetNameInput" placeholder="Preset name (e.g. Home, Office)..."
+            class="input text-xs py-1.5 px-2.5" autocomplete="off">
+          <button type="button" id="confirmSavePresetButton"
+            class="px-3 py-1.5 border border-offBlack bg-offBlack text-white rounded text-xs hover:opacity-90 cursor-pointer shrink-0">
+            Save
+          </button>
+          <button type="button" id="cancelSavePresetButton"
+            class="px-2.5 py-1.5 border border-borderDark rounded text-xs text-lightGrey hover:text-offBlack hover:border-offBlack cursor-pointer shrink-0">
+            Cancel
+          </button>
+        </div>
+        <div id="savePresetStatus" class="hidden text-xs text-red-600"></div>
+      </div>
     </div>
 
     <div>
