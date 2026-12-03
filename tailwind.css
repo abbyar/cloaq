@@ -29,3 +29,12 @@ p {
 .info-block-title {
   @apply text-lg font-bold;
 }
+
+.cloaq-map-pin {
+  background: transparent;
+  border: none;
+}
+
+#mapContainer .leaflet-control-attribution {
+  font-size: 9px;
+}

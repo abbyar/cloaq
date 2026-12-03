@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cloaq</title>
+  <link rel="stylesheet" href="../vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="../css/style.css">
 </head>
 
@@ -44,14 +45,45 @@
       <input type="text" name="locale" class="input">
     </div>
 
-    <div class="flex gap-5">
-      <div>
-        <h2 class="section-title">Latitude</h2>
-        <input type="number" name="latitude" class="input">
+    <div class="flex flex-col gap-3">
+      <div class="flex gap-5">
+        <div class="flex-1">
+          <h2 class="section-title">Latitude</h2>
+          <input type="number" step="any" name="latitude" class="input">
+        </div>
+        <div class="flex-1">
+          <h2 class="section-title">Longitude</h2>
+          <input type="number" step="any" name="longitude" class="input">
+        </div>
       </div>
-      <div>
-        <h2 class="section-title">Longitude</h2>
-        <input type="number" name="longitude" class="input">
+
+      <button type="button" id="toggleMapButton"
+        class="flex items-center justify-center gap-2 w-full py-2 px-3 border border-borderDark rounded text-offBlack hover:border-offBlack transition-colors cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+          <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z" />
+          <circle cx="12" cy="11" r="2.2" />
+        </svg>
+        <span id="toggleMapLabel">Pick on Map</span>
+      </button>
+
+      <div id="mapSection" class="hidden flex flex-col gap-2">
+        <div class="relative">
+          <div class="flex gap-2">
+            <input type="text" id="mapSearchInput" placeholder="Search city or place..."
+              class="input text-xs py-1.5 px-2.5" autocomplete="off">
+            <button type="button" id="mapSearchButton"
+              class="px-3 py-1.5 border border-borderDark rounded text-xs text-offBlack hover:border-offBlack transition-colors cursor-pointer shrink-0">
+              Search
+            </button>
+          </div>
+          <ul id="mapSearchResults"
+            class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-borderDark rounded shadow-md max-h-36 overflow-y-auto z-[1000] divide-y divide-borderLight text-xs">
+          </ul>
+        </div>
+        <div id="mapSearchStatus" class="hidden text-xs text-lightGrey"></div>
+        <div id="mapContainer" class="w-full h-[220px] rounded border border-borderDark overflow-hidden z-0"></div>
+        <p class="text-xs text-lightGrey">Click on the map or drag the pin to set coordinates.</p>
       </div>
     </div>
     <!-- 
@@ -72,6 +104,7 @@
     <a href="https://github.com/www1z4rd/cloaq" target="_blank" class="footer-link">Github</a>
     <div class="text-lightGrey" id="extensionVersion"></div>
   </footer>
+  <script src="../vendor/leaflet/leaflet.js"></script>
   <script src="../js/popup.js" type="module"></script>
 </body>
 

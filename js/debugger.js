@@ -1,5 +1,6 @@
 const attachDebugger = (tabId, timezone, locale, lat, lon) => {
-  if (timezone || locale || lat || lon) {
+  const hasCoords = lat != null && lon != null
+  if (timezone || locale || hasCoords) {
     chrome.debugger.attach({ tabId: tabId }, '1.3', () => {
       if (!chrome.runtime.lastError) {
         if (timezone) {
@@ -22,7 +23,7 @@ const attachDebugger = (tabId, timezone, locale, lat, lon) => {
           )
         }
 
-        if (lat || lon) {
+        if (hasCoords) {
           chrome.debugger.sendCommand(
             { tabId: tabId },
             'Emulation.setGeolocationOverride',

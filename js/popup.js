@@ -1,6 +1,7 @@
 import { detachDebugger } from './debugger.js'
 import locationsConfigurations from './locationsConfigurations.js'
 import countryLocales from './countryLocales.js'
+import { createMapPicker } from './mapPicker.js'
 
 const extensionVersion = chrome.runtime.getManifest().version
 document.getElementById('extensionVersion').textContent = `v${extensionVersion}`
@@ -15,6 +16,14 @@ const timeZoneInput = document.querySelector('input[name="timeZone"]')
 const localeInput = document.querySelector('input[name="locale"]')
 const latitudeInput = document.querySelector('input[name="latitude"]')
 const longitudeInput = document.querySelector('input[name="longitude"]')
+const toggleMapButton = document.getElementById('toggleMapButton')
+const toggleMapLabel = document.getElementById('toggleMapLabel')
+const mapSection = document.getElementById('mapSection')
+const mapContainer = document.getElementById('mapContainer')
+const mapSearchInput = document.getElementById('mapSearchInput')
+const mapSearchButton = document.getElementById('mapSearchButton')
+const mapSearchResults = document.getElementById('mapSearchResults')
+const mapSearchStatus = document.getElementById('mapSearchStatus')
 // const debuggerApiModeCheckbox = document.querySelector(
 //   'input[name="debuggerApiMode"]'
 // )
@@ -76,13 +85,28 @@ const handleConfigurationChange = () => {
   saveToStorage()
 }
 
+const parseCoord = (value) => {
+  if (value === '' || value === null || value === undefined) return null
+  const num = parseFloat(value)
+  return Number.isFinite(num) ? num : null
+}
+
+const syncMapFromInputs = () => {
+  mapPicker.setCoordinates(
+    parseCoord(latitudeInput.value),
+    parseCoord(longitudeInput.value),
+    { pan: true }
+  )
+}
+
 const clearInputs = () => setInputs('', '', '', '')
 
 const setInputs = (timezone, locale, lat, lon) => {
-  timeZoneInput.value = timezone || ''
-  localeInput.value = locale || ''
-  latitudeInput.value = lat || ''
-  longitudeInput.value = lon || ''
+  timeZoneInput.value = timezone ?? ''
+  localeInput.value = locale ?? ''
+  latitudeInput.value = lat ?? ''
+  longitudeInput.value = lon ?? ''
+  syncMapFromInputs()
 }
 
 const saveToStorage = async () => {
@@ -91,8 +115,8 @@ const saveToStorage = async () => {
     configuration: configurationSelect.value,
     timezone: timeZoneInput.value || null,
     locale: localeInput.value || null,
-    lat: parseFloat(latitudeInput.value) || null,
-    lon: parseFloat(longitudeInput.value) || null,
+    lat: parseCoord(latitudeInput.value),
+    lon: parseCoord(longitudeInput.value),
     // useDebuggerApi: debuggerApiModeCheckbox.checked,
   })
 }
@@ -126,15 +150,41 @@ const debounce = (func, delay) => {
 
 const debouncedSaveToStorage = debounce(saveToStorage, 300)
 
+const mapPicker = createMapPicker({
+  containerEl: mapContainer,
+  searchInputEl: mapSearchInput,
+  searchButtonEl: mapSearchButton,
+  searchResultsEl: mapSearchResults,
+  searchStatusEl: mapSearchStatus,
+  onSelect: (lat, lon) => {
+    latitudeInput.value = lat
+    longitudeInput.value = lon
+    configurationSelect.value = 'custom'
+    saveToStorage()
+  },
+})
+
 const handleInputChange = () => {
   configurationSelect.value = 'custom'
+  syncMapFromInputs()
   debouncedSaveToStorage()
+}
+
+const toggleMap = () => {
+  const isHidden = mapSection.classList.toggle('hidden')
+  toggleMapLabel.textContent = isHidden ? 'Pick on Map' : 'Hide Map'
+  if (!isHidden) {
+    mapPicker.init()
+    syncMapFromInputs()
+    mapPicker.refreshSize()
+  }
 }
 
 reloadButton.addEventListener('click', () => chrome.tabs.reload())
 infoButton.addEventListener('click', () =>
   chrome.tabs.create({ url: 'html/info.html' })
 )
+toggleMapButton.addEventListener('click', toggleMap)
 configurationSelect.addEventListener('change', handleConfigurationChange)
 timeZoneInput.addEventListener('input', handleInputChange)
 localeInput.addEventListener('input', handleInputChange)
