@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../css/style.css">
 </head>
 
-<body class="w-[400px] text-sm text-offBlack">
+<body class="w-[400px] max-w-full mx-auto text-sm text-offBlack">
   <header class="flex justify-between items-center px-5 py-4 border-b border-borderLight">
     <img src="../img/logo.svg" alt="Cloaq Logo" class="h-6">
     <div class="flex gap-5">
@@ -23,6 +23,15 @@
   </header>
 
   <main class="flex flex-col gap-5 p-5">
+    <div id="hostPermissionBanner"
+      class="hidden flex items-center justify-between gap-3 p-3 rounded border border-borderDark bg-gray-50 text-xs">
+      <span>Allow website access so Cloaq can spoof pages in Firefox.</span>
+      <button type="button" id="grantHostPermissionButton"
+        class="px-2.5 py-1.5 border border-offBlack bg-offBlack text-white rounded text-xs hover:opacity-90 cursor-pointer shrink-0">
+        Allow
+      </button>
+    </div>
+
     <div class="flex flex-col gap-2">
       <div class="flex items-center justify-between">
         <h2 class="section-title mb-0">Configuration</h2>

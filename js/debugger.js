@@ -1,4 +1,5 @@
 const attachDebugger = (tabId, timezone, locale, lat, lon) => {
+  if (!chrome?.debugger) return
   const hasCoords = lat != null && lon != null
   if (timezone || locale || hasCoords) {
     chrome.debugger.attach({ tabId: tabId }, '1.3', () => {
@@ -50,6 +51,7 @@ const attachDebugger = (tabId, timezone, locale, lat, lon) => {
 }
 
 const detachDebugger = () => {
+  if (!chrome?.debugger) return
   chrome.debugger.getTargets((tabs) => {
     for (const tab in tabs) {
       if (tabs[tab].attached && tabs[tab].tabId) {

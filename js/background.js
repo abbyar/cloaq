@@ -1,68 +1,96 @@
 import { attachDebugger } from './debugger.js'
+import { applyPageSpoof } from './spoofPage.js'
+
+const SUPPORTS_DEBUGGER = Boolean(chrome?.debugger)
+const STORAGE_KEYS = ['timezone', 'locale', 'lat', 'lon']
+
+let cachedConfig = null
+
+const loadConfig = async () => {
+  const storage = await chrome.storage.local.get(STORAGE_KEYS)
+  cachedConfig = {
+    timezone: storage.timezone ?? null,
+    locale: storage.locale ?? null,
+    lat: storage.lat ?? null,
+    lon: storage.lon ?? null,
+  }
+  return cachedConfig
+}
+
+const hasActiveConfig = (config) =>
+  Boolean(
+    config &&
+      (config.timezone ||
+        config.locale ||
+        (config.lat != null && config.lon != null))
+  )
+
+const isInjectableUrl = (url) => {
+  if (!url) return false
+  return url.startsWith('http://') || url.startsWith('https://')
+}
 
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === 'install') {
     chrome.tabs.create({
       active: true,
-      url: 'html/info.html',
+      url: chrome.runtime.getURL('html/info.html'),
     })
   }
 })
 
-chrome.webNavigation.onBeforeNavigate.addListener((details) => {
-  chrome.storage.local.get(['timezone', 'locale', 'lat', 'lon'], (storage) => {
-    chrome.debugger.getTargets((tabs) => {
-      const currentTab = tabs.find((obj) => obj.tabId === details.tabId)
-      if (!currentTab?.attached) {
-        attachDebugger(
-          details.tabId,
-          storage.timezone,
-          storage.locale,
-          storage.lat,
-          storage.lon
-        )
-      }
-    })
-  })
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') return
+  const next = cachedConfig ? { ...cachedConfig } : {
+    timezone: null,
+    locale: null,
+    lat: null,
+    lon: null,
+  }
+  for (const key of STORAGE_KEYS) {
+    if (key in changes) {
+      next[key] = changes[key].newValue ?? null
+    }
+  }
+  cachedConfig = next
 })
 
-// chrome.webNavigation.onCommitted.addListener((details) => {
-//   if (
-//     details.url?.startsWith('chrome://') ||
-//     details.url?.startsWith('chrome-extension://') ||
-//     details.url?.startsWith('https://chromewebstore.google.com/')
-//   )
-//     return
+if (SUPPORTS_DEBUGGER) {
+  chrome.webNavigation.onBeforeNavigate.addListener((details) => {
+    chrome.storage.local.get(STORAGE_KEYS, (storage) => {
+      chrome.debugger.getTargets((tabs) => {
+        const currentTab = tabs.find((obj) => obj.tabId === details.tabId)
+        if (!currentTab?.attached) {
+          attachDebugger(
+            details.tabId,
+            storage.timezone,
+            storage.locale,
+            storage.lat,
+            storage.lon
+          )
+        }
+      })
+    })
+  })
+} else if (chrome?.scripting) {
+  loadConfig().catch(() => {})
 
-//   chrome.storage.local.get(
-//     ['useDebuggerApi', 'timezone', 'lat', 'lon'],
-//     (storage) => {
-//       if (!storage.useDebuggerApi) {
-//         if (storage.timezone) {
-//           chrome.scripting.executeScript({
-//             target: { tabId: details.tabId, allFrames: true },
-//             world: 'MAIN',
-//             injectImmediately: true,
-//             func: spoofTimezone,
-//             args: [storage.timezone],
-//           })
-//         }
+  chrome.webNavigation.onCommitted.addListener(async (details) => {
+    if (!isInjectableUrl(details.url)) return
 
-//         if (storage.lat && storage.lon) {
-//           chrome.scripting.executeScript({
-//             target: { tabId: details.tabId, allFrames: true },
-//             world: 'MAIN',
-//             injectImmediately: true,
-//             func: spoofGeolocation,
-//             args: [
-//               {
-//                 latitude: storage.lat,
-//                 longitude: storage.lon,
-//               },
-//             ],
-//           })
-//         }
-//       }
-//     }
-//   )
-// })
+    try {
+      const config = cachedConfig ?? (await loadConfig())
+      if (!hasActiveConfig(config)) return
+
+      await chrome.scripting.executeScript({
+        target: { tabId: details.tabId, frameIds: [details.frameId] },
+        world: 'MAIN',
+        injectImmediately: true,
+        func: applyPageSpoof,
+        args: [config],
+      })
+    } catch {
+      // Restricted pages or transient navigation errors can be safely ignored
+    }
+  })
+}

@@ -49,14 +49,36 @@ yarn
 3. Build the Extension.
 
 ```
-yarn build
+npm run build
 ```
 
-This command will build in the extension and place it in the /build folder.
+This command builds both targets:
+- `build/chrome/` (or run `npm run build:chrome`)
+- `build/firefox/` (or run `npm run build:firefox`)
 
 ### Load the Extension in Chrome
 
 1. Open Chrome and navigate to `chrome://extensions/`
 2. Enable 'Developer mode' (toggle in the upper-right corner).
 3. Click 'Load unpacked'.
-4. Select the `build` folder (or the root folder if using `yarn watch:css`).
+4. Select the `build/chrome` folder (or the root folder if using `npm run watch:css`).
+
+### Load the Extension in Firefox (Desktop)
+
+1. Open Firefox and navigate to `about:debugging#/runtime/this-firefox`
+2. Click **Load Temporary Add-on...**
+3. Select `build/firefox/manifest.json`.
+4. Open the Cloaq popup and click **Allow** if prompted for website access.
+
+### Run / Install in Firefox for Android (Mobile)
+
+**For development/testing via USB (ADB):**
+1. Enable USB debugging on Android and install **Firefox Nightly** (or Firefox Beta).
+2. Run:
+   ```
+   npx web-ext run -s build/firefox -t firefox-android --adb-device <DEVICE_ID>
+   ```
+
+**For permanent daily use:**
+1. Package `build/firefox/` into a `.zip` / `.xpi` (e.g., `npx web-ext build -s build/firefox`).
+2. Upload and sign it on [addons.mozilla.org (AMO)](https://addons.mozilla.org/developers/) (listed or unlisted/self-distributed), then install the signed `.xpi` in Firefox for Android.

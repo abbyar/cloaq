@@ -34,6 +34,10 @@ const mapSearchInput = document.getElementById('mapSearchInput')
 const mapSearchButton = document.getElementById('mapSearchButton')
 const mapSearchResults = document.getElementById('mapSearchResults')
 const mapSearchStatus = document.getElementById('mapSearchStatus')
+const hostPermissionBanner = document.getElementById('hostPermissionBanner')
+const grantHostPermissionButton = document.getElementById(
+  'grantHostPermissionButton'
+)
 // const debuggerApiModeCheckbox = document.querySelector(
 //   'input[name="debuggerApiMode"]'
 // )
@@ -164,14 +168,35 @@ const handleDeletePreset = async () => {
 
 const fetchIpData = async () => {
   try {
-    const response = await fetch(
-      'http://ip-api.com/json?fields=status,message,countryCode,lat,lon,timezone,query'
-    )
-    const data = await response.json()
-    if (data.status === 'success') {
-      ipData = data
-    } else {
-      console.error(`Failed to reload IP information: ${data.message}`)
+    const response = await fetch('https://ipwho.is/')
+    if (response.ok) {
+      const data = await response.json()
+      if (data.success) {
+        ipData = {
+          countryCode: data.country_code,
+          lat: data.latitude,
+          lon: data.longitude,
+          timezone: data.timezone?.id,
+        }
+        return
+      }
+    }
+  } catch (error) {
+    console.error('Error fetching IP information from ipwho.is:', error)
+  }
+
+  try {
+    const fallbackResponse = await fetch('https://ipapi.co/json/')
+    if (fallbackResponse.ok) {
+      const data = await fallbackResponse.json()
+      if (!data.error) {
+        ipData = {
+          countryCode: data.country_code,
+          lat: data.latitude,
+          lon: data.longitude,
+          timezone: data.timezone,
+        }
+      }
     }
   } catch (error) {
     console.error('Error fetching IP information:', error)
@@ -328,7 +353,7 @@ const toggleMap = () => {
 
 reloadButton.addEventListener('click', () => chrome.tabs.reload())
 infoButton.addEventListener('click', () =>
-  chrome.tabs.create({ url: 'html/info.html' })
+  chrome.tabs.create({ url: chrome.runtime.getURL('html/info.html') })
 )
 openSavePresetButton.addEventListener('click', openSavePresetForm)
 cancelSavePresetButton.addEventListener('click', closeSavePresetForm)
@@ -350,5 +375,30 @@ latitudeInput.addEventListener('input', handleInputChange)
 longitudeInput.addEventListener('input', handleInputChange)
 // debuggerApiModeCheckbox.addEventListener('change', saveToStorage)
 
+const checkHostPermission = async () => {
+  if (chrome?.debugger || !chrome?.permissions) return
+  try {
+    const granted = await chrome.permissions.contains({
+      origins: ['<all_urls>'],
+    })
+    hostPermissionBanner.classList.toggle('hidden', granted)
+  } catch {
+    hostPermissionBanner.classList.add('hidden')
+  }
+}
+
+grantHostPermissionButton.addEventListener('click', async () => {
+  if (!chrome?.permissions) return
+  try {
+    const granted = await chrome.permissions.request({
+      origins: ['<all_urls>'],
+    })
+    hostPermissionBanner.classList.toggle('hidden', granted)
+  } catch (error) {
+    console.error('Error requesting host permission:', error)
+  }
+})
+
+await checkHostPermission()
 await loadFromStorage()
 await fetchIpData()
